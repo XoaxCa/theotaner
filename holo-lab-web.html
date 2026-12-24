@@ -303,6 +303,16 @@ function loop(t){
   for(let i=0;i<70;i++){const sx=(i*173+t/40)%c.width,sy=(i*97+Math.sin(t/900+i)*14+c.height)%c.height;
    x.beginPath();x.arc(sx,sy,1.4,0,7);x.fill();}
   x.restore();
+  // ZONA DE ENSAMBLE estilo taller Stark: plataforma central con ranuras
+  const zx=c.width/2,zy=c.height*.52,zr=Math.min(c.width,c.height)*.30;
+  x.save();x.strokeStyle='rgba(0,212,255,.8)';x.lineWidth=2;x.shadowColor='#00d4ff';x.shadowBlur=16;
+  x.beginPath();x.ellipse(zx,zy+zr*.92,zr*1.15,zr*.30,0,0,7);x.stroke();
+  x.beginPath();x.ellipse(zx,zy+zr*.92,zr*.8,zr*.2,0,0,7);x.stroke();
+  for(let i=0;i<6;i++){const a=t/2400+i*Math.PI/3;
+   x.beginPath();x.arc(zx+Math.cos(a)*zr*1.15,zy+zr*.92+Math.sin(a)*zr*.30,4,0,7);
+   x.fillStyle='#9beaff';x.fill();}
+  x.shadowBlur=0;x.fillStyle='rgba(160,230,255,.9)';x.font='800 14px system-ui';x.textAlign='center';
+  FT('ZONA DE ENSAMBLE',zx,zy+zr*1.32);x.restore();
   const pinching=hands.map(h=>pinchOf(h)<.07);
   if(hands.length&&pinching[0]&&placeCooldown===0){
    const[px,py]=pinchPos(hands[0]);
@@ -312,8 +322,22 @@ function loop(t){
    placeCooldown=18;
   }
   if(grabbed&&hands.length&&pinching[0]){const[px,py]=pinchPos(hands[0]);
+   const wrist=Math.atan2(hands[0][9].y-hands[0][0].y,hands[0][9].x-hands[0][0].x);
+   if(grabbed._w!==undefined){let dw=wrist-grabbed._w;
+    if(dw>Math.PI)dw-=2*Math.PI;if(dw<-Math.PI)dw+=2*Math.PI;
+    grabbed.ry+=dw*1.6;grabbed.spin=dw*1.6;}
+   grabbed._w=wrist;
+   grabbed.rx=Math.max(-1.2,Math.min(1.2,grabbed.rx+(py-grabbed.y)*.004));
    grabbed.vx=px-grabbed.x;grabbed.vy=py-grabbed.y;grabbed.x=px;grabbed.y=py;}
-  if(!pinching[0]&&grabbed){saveObjects();grabbed=null;}
+  if(!pinching[0]&&grabbed){
+   // iman de ensamble: si sueltas cerca de la plataforma, la pieza se acopla al centro
+   if(Math.hypot(grabbed.x-zx,grabbed.y-zy)<zr*.85){
+    const slots=objects.filter(o=>o!==grabbed&&Math.hypot(o.x-zx,o.y-zy)<zr*.9).length;
+    const a=slots*Math.PI/3;
+    grabbed.x=zx+Math.cos(a)*zr*.42;grabbed.y=zy+Math.sin(a)*zr*.30;
+    grabbed.vx=0;grabbed.vy=0;sparks(grabbed.x,grabbed.y,[0,220,255],26);blip(1500,.12);
+    speak('Pieza acoplada en la zona de ensamble.');}
+   delete grabbed._w;saveObjects();grabbed=null;}
   // fisica: modelos lanzados vuelan y rebotan suave
   for(const o of objects){if(o===grabbed)continue;o.vx=(o.vx||0)*.94;o.vy=(o.vy||0)*.94;
    o.x+=o.vx;o.y+=o.vy;
@@ -334,7 +358,7 @@ function loop(t){
   if(hands.length&&extended(hands[0]).count===0){
    const hx=hands[0][9].x*c.width,hy=hands[0][9].y*c.height;
    objects=objects.filter(o=>Math.hypot(o.x-hx,o.y-hy)>o.r*1.2);}
-  for(const o of objects){o.ry+=.004;
+  for(const o of objects){o.ry+=.004+(o.spin||0);o.spin=(o.spin||0)*.96;
    drawModel(o.name,o.x,o.y+o.r*2.3,o.r,o.rx,o.ry,null,.16,explodeAll); // reflejo en el piso
    drawModel(o.name,o.x,o.y,o.r,o.rx,o.ry,null,1,explodeAll);
    // base holográfica
@@ -486,6 +510,11 @@ function voiceCommand(raw){const s=raw.toLowerCase().normalize('NFD').replace(/[
  if(s.includes('ayuda')||s.includes('que puedes')){speak('Puedo colocar modelos, agrandarlos, moverlos, cambiar temas, desarmarlos, tomar foto, grabar clip y activar la armadura.');return;}
  if(s.includes('escudo')){armorShield=!armorShield;speak(armorShield?'Escudo activado.':'Escudo desactivado.');return;}
  if(s.includes('repulsor')||s.includes('dispara')){repulsor=1;playSfx(0);return;}
+ if(s.includes('ensambla')&&(s.includes('pieza')||s.includes('todo')||s.includes('zona'))){
+  objects.forEach((o,i)=>{const a=i*Math.PI/3;
+   o.x=c.width/2+Math.cos(a)*Math.min(c.width,c.height)*.126;
+   o.y=c.height*.52+Math.sin(a)*Math.min(c.width,c.height)*.09;o.vx=0;o.vy=0;});
+  saveObjects();playSfx(1);speak('Piezas ensambladas en la zona, Saltos.');return;}
  if(s.includes('ensambla')){armorAssemble=0;playSfx(1);speak('Ensamblando armadura.');return;}
  if(last&&(s.includes('grande')||s.includes('agranda'))){last.r=Math.min(260,last.r*1.35);saveObjects();speak('Mas grande.');return;}
  if(last&&(s.includes('chico')||s.includes('pequeno')||s.includes('reduce'))){last.r=Math.max(35,last.r*.72);saveObjects();speak('Mas chico.');return;}
