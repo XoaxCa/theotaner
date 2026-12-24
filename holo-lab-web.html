@@ -205,7 +205,7 @@ function drawMorph(cx,cy,R){
 async function init(){st.textContent='cargando modelo de manos…';
  const files=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vasm".replace('vasm','wasm'));
  const opts=delegate=>({baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",delegate},
-  runningMode:"VIDEO",numHands:2,minHandDetectionConfidence:.28,minHandPresenceConfidence:.28,minTrackingConfidence:.28});
+  runningMode:"VIDEO",numHands:2,minHandDetectionConfidence:.3,minHandPresenceConfidence:.3,minTrackingConfidence:.45});
  try{lm=await HandLandmarker.createFromOptions(files,opts("GPU"));}
  catch(e){lm=await HandLandmarker.createFromOptions(files,opts("CPU"));}
  v.srcObject=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:960},height:{ideal:540},frameRate:{ideal:30}},audio:false});
@@ -391,7 +391,7 @@ async function loadFace(){if(faceLm||faceLoading)return;faceLoading=true;
  try{const files=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
   faceLm=await FaceLandmarker.createFromOptions(files,{baseOptions:{
    modelAssetPath:"https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",delegate:"CPU"},
-   runningMode:"VIDEO",numFaces:1,minFaceDetectionConfidence:.3,minFacePresenceConfidence:.3,minTrackingConfidence:.3});
+   runningMode:"VIDEO",numFaces:1,minFaceDetectionConfidence:.35,minFacePresenceConfidence:.35,minTrackingConfidence:.5,outputFaceBlendshapes:true});
  }catch(e){faceLoading=false;}}
 function detectFace(){if(!faceLm){loadFace();return;}
  try{const r=faceLm.detectForVideo(v,performance.now());
@@ -479,7 +479,26 @@ const voiceBtn=document.createElement('button');voiceBtn.textContent='🎙️ Vo
 voiceBtn.style.cssText='position:fixed;right:14px;bottom:14px;z-index:6;background:rgba(0,30,50,.85);color:#bdf3ff;border:1px solid #00d4ff;padding:10px 16px;border-radius:12px;font-weight:700;cursor:pointer';
 document.body.appendChild(voiceBtn);
 function speak(txt){try{const u=new SpeechSynthesisUtterance(txt);u.lang='es-MX';u.rate=1.02;speechSynthesis.speak(u);}catch(e){}}
-function voiceCommand(raw){const s=raw.toLowerCase();blip(1200,.07);
+function voiceCommand(raw){const s=raw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');blip(1200,.07);
+ const last=objects[objects.length-1];
+ if(s.includes('hola')||s.includes('que onda')){speak('Que onda, Saltos. Atlas Holo Lab en linea.');return;}
+ if(s.includes('hora')){speak('Son las '+new Date().toLocaleTimeString('es-MX',{hour:'numeric',minute:'2-digit'})+'.');return;}
+ if(s.includes('ayuda')||s.includes('que puedes')){speak('Puedo colocar modelos, agrandarlos, moverlos, cambiar temas, desarmarlos, tomar foto, grabar clip y activar la armadura.');return;}
+ if(s.includes('escudo')){armorShield=!armorShield;speak(armorShield?'Escudo activado.':'Escudo desactivado.');return;}
+ if(s.includes('repulsor')||s.includes('dispara')){repulsor=1;playSfx(0);return;}
+ if(s.includes('ensambla')){armorAssemble=0;playSfx(1);speak('Ensamblando armadura.');return;}
+ if(last&&(s.includes('grande')||s.includes('agranda'))){last.r=Math.min(260,last.r*1.35);saveObjects();speak('Mas grande.');return;}
+ if(last&&(s.includes('chico')||s.includes('pequeno')||s.includes('reduce'))){last.r=Math.max(35,last.r*.72);saveObjects();speak('Mas chico.');return;}
+ if(last&&s.includes('izquierda')){last.x-=140;saveObjects();speak('A la izquierda.');return;}
+ if(last&&s.includes('derecha')){last.x+=140;saveObjects();speak('A la derecha.');return;}
+ if(last&&s.includes('arriba')){last.y-=110;saveObjects();speak('Arriba.');return;}
+ if(last&&s.includes('abajo')){last.y+=110;saveObjects();speak('Abajo.');return;}
+ if(last&&s.includes('centro')){last.x=c.width/2;last.y=c.height/2;saveObjects();speak('Centrado.');return;}
+ if(last&&s.includes('gira')){last.ry+=1.2;saveObjects();speak('Girando.');return;}
+ if(last&&s.includes('duplica')){objects.push({...last,x:last.x+80,y:last.y+60});saveObjects();speak('Duplicado.');return;}
+ if(s.includes('dorado')){theme=1;speak('Tema dorado.');return;}
+ if(s.includes('rosa')||s.includes('neon')){theme=2;speak('Tema neon rosa.');return;}
+ if(s.includes('verde')||s.includes('matriz')){theme=3;speak('Tema verde matriz.');return;}
  const model=MODELS.find(m=>s.includes(m));
  if(s.includes('foto')){takePhoto();return;}
  if(s.includes('graba')||s.includes('deten')||s.includes('detén')||s.includes('para el video')){toggleRecord();return;}
@@ -495,7 +514,9 @@ function voiceCommand(raw){const s=raw.toLowerCase();blip(1200,.07);
  if(model){selectedModel=model;
   [...palette.children].forEach(z=>z.classList.toggle('sel',z.textContent===model));
   if(mode!==2)enter(2);
-  const o={name:model,x:c.width/2+(Math.random()-.5)*220,y:c.height/2+(Math.random()-.5)*160,r:95,rx:.35,ry:.6,vx:0,vy:0};
+  const o={name:model,x:s.includes('izquierda')?c.width*.28:s.includes('derecha')?c.width*.72:c.width/2+(Math.random()-.5)*220,
+   y:s.includes('arriba')?c.height*.3:s.includes('abajo')?c.height*.7:c.height/2+(Math.random()-.5)*160,
+   r:s.includes('grande')?150:s.includes('chico')||s.includes('pequeno')?60:95,rx:.35,ry:.6,vx:0,vy:0};
   objects.push(o);sparks(o.x,o.y,SHAPES[model].color,34);saveObjects();
   speak('Colocando '+model+'.');return;}
  speak('No entendi, Saltos. Prueba: coloca un reactor.');}
